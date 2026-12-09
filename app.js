@@ -472,8 +472,8 @@ function ModifyUnitsView({ products, batches, onBack, onSaveUnits }) {
           `}
 
           ${productBatches.length === 0
-            ? html`<p className="font-body text-body-md text-light-error">Sin lotes registrados. Usa "Recibir Mercancía".</p>`
-            : html`
+      ? html`<p className="font-body text-body-md text-light-error">Sin lotes registrados. Usa "Recibir Mercancía".</p>`
+      : html`
                 <div className="flex flex-col gap-gutter-xs">
                   <label htmlFor="mod-batch" className="font-label text-label-sm text-light-on-surface-variant">Lote y ubicación</label>
                   <select id="mod-batch" value=${activeBatch?.id || ''} onChange=${(e) => handleBatchChange(e.target.value)} className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-md text-light-on-surface py-gutter-sm px-gutter-md">
@@ -665,6 +665,8 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
   const [torchMode, setTorchMode] = useState('')
   const [ocrBusy, setOcrBusy] = useState(false)
   const [capturedPhoto, setCapturedPhoto] = useState(null)
+  const [autoFillSummary, setAutoFillSummary] = useState('')
+  const [manualEdit, setManualEdit] = useState(false)
 
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || '')
   const [unknownBarcode, setUnknownBarcode] = useState(null)
@@ -725,7 +727,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
         try {
           const all = await navigator.mediaDevices.enumerateDevices()
           setVideoDevices(all.filter((d) => d.kind === 'videoinput'))
-        } catch {}
+        } catch { }
       }
     } catch (err) {
       setCameraState('denied')
@@ -748,7 +750,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     if (window.ZXingBrowser?.BrowserMultiFormatReader) {
       try {
         zxingReader = new window.ZXingBrowser.BrowserMultiFormatReader()
-      } catch {}
+      } catch { }
     }
     const nativeDetector = 'BarcodeDetector' in window
       ? new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'code_128', 'qr_code'] })
@@ -781,7 +783,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             handleBarcodeHit(codes[0].rawValue)
             return
           }
-        } catch {}
+        } catch { }
       }
       if (zxingReader && v.videoWidth > 0) {
         try {
@@ -791,7 +793,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           ctx.drawImage(v, 0, 0, scanCanvas.width, scanCanvas.height)
           const res = zxingReader.decodeFromCanvas(scanCanvas)
           if (res?.getText) handleBarcodeHit(res.getText())
-        } catch {}
+        } catch { }
       }
     }, 1000)
 
@@ -802,39 +804,146 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     }
   }, [])
 
-  const runOCRDateScan = async () => {
-    const v = videoRef.current
-    if (!v || v.readyState < 2 || !window.Tesseract) {
-      setDetectedBanner('OCR listo — captura o escribe fecha')
-      return
+  const normalizeText = (s) =>
+    (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+  const matchProductFromOCR = (rawText) => {
+    const norm = normalizeText(rawText)
+    if (!norm) return null
+    let best = null
+    let bestScore = 0
+    for (const p of productsRef.current) {
+      const words = normalizeText(p.name).split(/\s+/).filter((w) => w.length >= 3)
+      const hits = words.filter((w) => norm.includes(w)).length
+      if (hits > bestScore) {
+        bestScore = hits
+        best = p
+      }
     }
+    return bestScore > 0 ? best : null
+  }
+
+  const analyzeCapturedCanvas = async (canvas) => {
     setOcrBusy(true)
-    setDetectedBanner('Leyendo fecha con OCR...')
+    setDetectedBanner('Analizando imagen (código + OCR)...')
+    setAutoFillSummary('')
+    const foundParts = []
+
     try {
-      const canvas = document.createElement('canvas')
-      const w = 480
-      const h = Math.round(w * (v.videoHeight / Math.max(1, v.videoWidth)))
-      canvas.width = w
-      canvas.height = h
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(v, 0, 0, w, h)
       const photoUrl = canvas.toDataURL('image/jpeg', 0.72)
       setCapturedPhoto(photoUrl)
 
-      const { data } = await window.Tesseract.recognize(canvas, 'eng')
-      const parsed = extractDateFromOCRText(data?.text || '')
-      if (parsed) {
-        setOcrDateText(parsed)
-        setDateError('')
-        setDetectedBanner(`OCR detectó fecha: ${parsed}`)
+      // 1) Intentar leer código de barras desde la imagen capturada
+      let detectedBarcode = null
+      if ('BarcodeDetector' in window) {
+        try {
+          const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'code_128', 'qr_code'] })
+          const codes = await det.detect(canvas)
+          if (codes.length > 0) detectedBarcode = codes[0].rawValue
+        } catch {}
+      }
+      if (!detectedBarcode && window.ZXingBrowser?.BrowserMultiFormatReader) {
+        try {
+          const reader = new window.ZXingBrowser.BrowserMultiFormatReader()
+          const res = reader.decodeFromCanvas(canvas)
+          if (res?.getText) detectedBarcode = res.getText()
+        } catch {}
+      }
+
+      let matchedProduct = null
+      if (detectedBarcode) {
+        matchedProduct = productsRef.current.find((p) => p.barcode === detectedBarcode)
+        if (matchedProduct) {
+          setSelectedProductId(matchedProduct.id)
+          setShelf(matchedProduct.shelf || 'B')
+          setLevel(matchedProduct.level || 2)
+          setUnknownBarcode(null)
+          foundParts.push(`Producto: ${matchedProduct.name}`)
+        } else {
+          setUnknownBarcode(detectedBarcode)
+          foundParts.push(`Código nuevo: ${detectedBarcode}`)
+        }
+      }
+
+      // 2) Ejecutar OCR sobre la imagen para auto-rellenar fecha, producto y cantidad
+      if (window.Tesseract) {
+        const { data } = await window.Tesseract.recognize(canvas, 'eng')
+        const rawText = data?.text || ''
+
+        if (!matchedProduct && !detectedBarcode) {
+          const byText = matchProductFromOCR(rawText)
+          if (byText) {
+            setSelectedProductId(byText.id)
+            setShelf(byText.shelf || 'B')
+            setLevel(byText.level || 2)
+            foundParts.push(`Producto: ${byText.name}`)
+          }
+        }
+
+        const parsedDate = extractDateFromOCRText(rawText)
+        if (parsedDate) {
+          setOcrDateText(parsedDate)
+          setDateError('')
+          foundParts.push(`Vence: ${parsedDate}`)
+        }
+
+        const qtyMatch = /\b([1-9]\d?)\s*(?:caja|cajas|uds|unidades)\b/i.exec(rawText)
+        if (qtyMatch) {
+          const q = Math.min(50, Math.max(1, Number(qtyMatch[1])))
+          setBoxes(q)
+          foundParts.push(`Cantidad: ${q}`)
+        }
+      }
+
+      setStep(2)
+      if (foundParts.length > 0) {
+        const summary = `Auto-rellenado: ${foundParts.join(' • ')}`
+        setAutoFillSummary(summary)
+        setDetectedBanner(summary)
       } else {
-        setDetectedBanner('Foto guardada — ajusta la fecha abajo')
+        setAutoFillSummary('Foto guardada — completa o edita los datos manualmente')
+        setDetectedBanner('Foto guardada — usa Editar manualmente si falta algún dato')
+        setManualEdit(true)
       }
     } catch {
-      setDetectedBanner('No se pudo leer OCR — usa Calendario')
+      setDetectedBanner('Foto guardada — edita manualmente los campos')
+      setManualEdit(true)
     } finally {
       setOcrBusy(false)
     }
+  }
+
+  const runOCRDateScan = async () => {
+    const v = videoRef.current
+    if (!v || v.readyState < 2) {
+      setDetectedBanner('Cámara no lista — usa Editar manualmente o Foto nativa')
+      return
+    }
+    const canvas = document.createElement('canvas')
+    const w = 640
+    const h = Math.round(w * (v.videoHeight / Math.max(1, v.videoWidth)))
+    canvas.width = w
+    canvas.height = h
+    canvas.getContext('2d').drawImage(v, 0, 0, w, h)
+    await analyzeCapturedCanvas(canvas)
+  }
+
+  const handleNativePhotoUpload = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = async () => {
+      const canvas = document.createElement('canvas')
+      const w = 640
+      const h = Math.round(w * (img.height / Math.max(1, img.width)))
+      canvas.width = w
+      canvas.height = h
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+      URL.revokeObjectURL(url)
+      await analyzeCapturedCanvas(canvas)
+    }
+    img.src = url
   }
 
   const toggleTorch = async () => {
@@ -848,7 +957,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           setTorchOn(next)
           setTorchMode(next ? 'hardware' : '')
           return
-        } catch {}
+        } catch { }
       }
     }
     setTorchOn(next)
@@ -916,7 +1025,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           autoPlay
           playsInline
           muted
-          onCanPlay=${() => videoRef.current?.play().catch(() => {})}
+          onCanPlay=${() => videoRef.current?.play().catch(() => { })}
           style=${{ width: '100%', height: '100%', objectFit: 'cover' }}
           className="absolute inset-0 w-full h-full object-cover z-0"
         />
@@ -961,6 +1070,12 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
                 <span>${ocrBusy ? 'Leyendo OCR...' : 'Capturar lote y leer fecha (OCR)'}</span>
               </button>
 
+              <label className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-sm inline-flex items-center gap-1 cursor-pointer shadow">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">add_a_photo</span>
+                <span>Foto nativa</span>
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange=${handleNativePhotoUpload} />
+              </label>
+
               ${videoDevices.length > 1 && html`
                 <button type="button" onClick=${switchCamera} className="px-gutter-sm py-gutter-xs rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface border border-light-outline-variant/50 font-label text-label-sm inline-flex items-center gap-1">
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cameraswitch</span>
@@ -990,6 +1105,24 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
 
       <main className="relative z-20 w-full bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant px-page-margin pt-gutter-sm pb-gutter-lg flex flex-col gap-gutter-md">
         <div className="w-10 h-1.5 rounded-full bg-light-surface-container-high mx-auto" aria-hidden="true" />
+
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <span className="font-label text-label-sm text-light-primary">
+            ${autoFillSummary ? autoFillSummary : 'Datos del lote'}
+          </span>
+          <button
+            type="button"
+            onClick=${() => setManualEdit((v) => !v)}
+            className=${`shrink-0 inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full font-label text-label-sm border ${
+              manualEdit
+                ? 'bg-light-primary text-light-on-primary border-light-primary'
+                : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+            <span>${manualEdit ? 'Editando manual' : 'Editar manualmente'}</span>
+          </button>
+        </div>
 
         ${unknownBarcode && html`
           <form onSubmit=${handleQuickCreate} className="bg-light-secondary-container border border-light-secondary rounded-md p-gutter-md flex flex-col gap-gutter-sm">
@@ -1034,21 +1167,21 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             id="scanner-product"
             value=${selectedProductId}
             onChange=${(e) => {
-              const id = e.target.value
-              const p = products.find((x) => x.id === id)
-              setSelectedProductId(id)
-              if (p) { setShelf(p.shelf || 'B'); setLevel(p.level || 2) }
-              setStep(2)
-              const first = batches.filter((b) => b.productId === id && b.boxes > 0).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]
-              if (first && mode === 'salida') setOcrDateText(formatDateES(first.expiryDate))
-            }}
+      const id = e.target.value
+      const p = products.find((x) => x.id === id)
+      setSelectedProductId(id)
+      if (p) { setShelf(p.shelf || 'B'); setLevel(p.level || 2) }
+      setStep(2)
+      const first = batches.filter((b) => b.productId === id && b.boxes > 0).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]
+      if (first && mode === 'salida') setOcrDateText(formatDateES(first.expiryDate))
+    }}
             className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-headline text-title-lg text-light-on-surface py-gutter-sm px-gutter-md"
           >
             ${products.map((p) => html`<option key=${p.id} value=${p.id}>${p.supplier} • ${p.name}</option>`)}
           </select>
           ${productBatches[0]
-            ? html`<p className="font-body text-body-md text-light-on-surface-variant">Lote prioritario: ${formatDateES(productBatches[0].expiryDate)} • Estante ${productBatches[0].shelf} - Nivel ${productBatches[0].level}</p>`
-            : html`<p className="font-body text-body-md text-light-error">Sin stock en bodega</p>`}
+      ? html`<p className="font-body text-body-md text-light-on-surface-variant">Lote prioritario: ${formatDateES(productBatches[0].expiryDate)} • Estante ${productBatches[0].shelf} - Nivel ${productBatches[0].level}</p>`
+      : html`<p className="font-body text-body-md text-light-error">Sin stock en bodega</p>`}
         </div>
 
         <div className="flex flex-col gap-gutter-xs">
@@ -1213,12 +1346,12 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
         ${tab === 'dashboard' && html`
           <nav className="no-print flex items-center gap-gutter-xs overflow-x-auto pb-gutter-xs">
             ${[
-              { key: 'todos', label: 'Todos', dot: null },
-              { key: 'faltantes', label: 'Faltantes / Pedir', dot: 'bg-amber-signal' },
-              { key: 'critico', label: 'Crítico (<5d)', dot: 'bg-coral-signal' },
-              { key: 'proximo', label: 'Próximo (5-15d)', dot: 'bg-amber-signal' },
-              { key: 'optimo', label: 'Óptimo (>15d)', dot: 'bg-emerald-signal' },
-            ].map((item) => html`
+        { key: 'todos', label: 'Todos', dot: null },
+        { key: 'faltantes', label: 'Faltantes / Pedir', dot: 'bg-amber-signal' },
+        { key: 'critico', label: 'Crítico (<5d)', dot: 'bg-coral-signal' },
+        { key: 'proximo', label: 'Próximo (5-15d)', dot: 'bg-amber-signal' },
+        { key: 'optimo', label: 'Óptimo (>15d)', dot: 'bg-emerald-signal' },
+      ].map((item) => html`
               <button key=${item.key} type="button" onClick=${() => setFilter(item.key)} className=${`shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full font-label text-label-sm ${filter === item.key ? 'bg-light-inverse-surface text-light-inverse-on-surface' : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface'}`}>
                 ${item.dot && html`<span className=${`w-2.5 h-2.5 rounded-full ${item.dot}`} aria-hidden="true" />`}
                 <span>${item.label}</span>
@@ -1243,7 +1376,7 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
 
           <main className="flex flex-col gap-gutter-md">
             ${filter === 'faltantes'
-              ? shortageProducts.map((product) => html`
+        ? shortageProducts.map((product) => html`
                   <article key=${product.id} className="bg-light-surface-container-lowest border border-amber-signal rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
                     <div className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-sm text-light-primary">${product.supplier}</span>
@@ -1253,13 +1386,13 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
                     <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm shrink-0">Pedir</span>
                   </article>
                 `)
-              : products.map((product) => {
-                  const prodBatches = activeBatches.filter((b) => b.productId === product.id).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate)).filter((b) => filter === 'todos' || getBatchStatus(b.expiryDate) === filter)
-                  if (prodBatches.length === 0) return null
-                  const totalProdBoxes = activeBatches.filter((b) => b.productId === product.id).reduce((s, b) => s + b.boxes, 0)
-                  const isLow = totalProdBoxes <= product.minStockBoxes
+        : products.map((product) => {
+          const prodBatches = activeBatches.filter((b) => b.productId === product.id).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate)).filter((b) => filter === 'todos' || getBatchStatus(b.expiryDate) === filter)
+          if (prodBatches.length === 0) return null
+          const totalProdBoxes = activeBatches.filter((b) => b.productId === product.id).reduce((s, b) => s + b.boxes, 0)
+          const isLow = totalProdBoxes <= product.minStockBoxes
 
-                  return html`
+          return html`
                     <section key=${product.id} className="flex flex-col gap-gutter-sm">
                       <div className="flex items-center justify-between gap-gutter-xs">
                         <div>
@@ -1279,8 +1412,8 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
                       </div>
 
                       ${prodBatches.map((batch) => {
-                        const status = getBatchStatus(batch.expiryDate)
-                        return html`
+            const status = getBatchStatus(batch.expiryDate)
+            return html`
                           <article key=${batch.id} className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
                             <div className="flex items-center gap-gutter-sm">
                               ${batch.photoDataUrl && html`<img src=${batch.photoDataUrl} alt=${`Foto ${batch.id}`} className="w-12 h-12 rounded object-cover border border-light-outline-variant shrink-0" />`}
@@ -1297,10 +1430,10 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
                             ${statusBadge(status)}
                           </article>
                         `
-                      })}
+          })}
                     </section>
                   `
-                })}
+        })}
           </main>
         `}
 
@@ -1356,17 +1489,17 @@ function AdminDashboard({ store, products, batches, logs, activeUser, onSwitchTo
                 <label className="min-h-[42px] rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm flex items-center justify-center cursor-pointer">
                   <span>Importar JSON</span>
                   <input type="file" accept="application/json" className="hidden" onChange=${(e) => {
-                    const file = e.target.files?.[0]
-                    if (!file) return
-                    const reader = new FileReader()
-                    reader.onload = () => {
-                      try {
-                        const data = JSON.parse(reader.result)
-                        if (data.products && data.batches) onImportStore(data)
-                      } catch {}
-                    }
-                    reader.readAsText(file)
-                  }} />
+        const file = e.target.files?.[0]
+        if (!file) return
+        const reader = new FileReader()
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result)
+            if (data.products && data.batches) onImportStore(data)
+          } catch { }
+        }
+        reader.readAsText(file)
+      }} />
                 </label>
               </div>
               <button type="button" onClick=${onLogout} className="min-h-[42px] rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">Cerrar sesión / Cambiar usuario</button>
@@ -1425,7 +1558,7 @@ function loadState() {
       const parsed = JSON.parse(raw)
       if (parsed.products?.length && parsed.batches) return parsed
     }
-  } catch {}
+  } catch { }
   return { products: INITIAL_PRODUCTS, batches: INITIAL_BATCHES, logs: INITIAL_LOGS }
 }
 
@@ -1459,17 +1592,17 @@ function App() {
     setCurrentUser(user)
     setViewMode(user.role)
     setScreen('home')
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(user)) } catch {}
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(user)) } catch { }
   }
 
   const handleLogout = () => {
     setCurrentUser(null)
     setScreen('home')
-    try { sessionStorage.removeItem(SESSION_KEY) } catch {}
+    try { sessionStorage.removeItem(SESSION_KEY) } catch { }
   }
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)) } catch {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)) } catch { }
   }, [store])
 
   const showToast = (msg) => {
@@ -1707,9 +1840,9 @@ function App() {
           scannedExpiryISO=${validationContext.scannedExpiryISO}
           earliestBatch=${validationContext.earliestBatch}
           onSelectCorrectBatch=${(batch) => {
-            setValidationContext({ product: validationContext.product, batch, requestedBoxes: validationContext.requestedBoxes })
-            setScreen('fefo_authorized')
-          }}
+        setValidationContext({ product: validationContext.product, batch, requestedBoxes: validationContext.requestedBoxes })
+        setScreen('fefo_authorized')
+      }}
           onBackToScanner=${() => setScreen('scanner')}
         />
       `}
