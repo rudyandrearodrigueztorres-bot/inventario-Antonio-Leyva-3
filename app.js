@@ -322,7 +322,7 @@ function exportInventoryCSV(products, batches) {
   URL.revokeObjectURL(url)
 }
 
-function EmployeeHome({ userName, onLogout, onOpenScanner }) {
+function EmployeeHome({ userName, onLogout, onOpenScanner, onOpenModify }) {
   return html`
     <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-background flex flex-col justify-between px-page-margin py-gutter-lg">
       <header className="flex items-start justify-between gap-gutter-sm">
@@ -352,45 +352,193 @@ function EmployeeHome({ userName, onLogout, onOpenScanner }) {
         </button>
       </header>
 
-      <main className="flex-1 flex flex-col justify-center gap-gutter-lg my-gutter-xl">
+      <main className="flex-1 flex flex-col justify-center gap-gutter-md my-gutter-lg">
         <button
           type="button"
           onClick=${() => onOpenScanner('entrada')}
-          className="w-full min-h-[176px] text-left bg-light-primary-container border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md text-light-on-primary-container transition-transform active:scale-[0.98]"
+          className="w-full min-h-[144px] text-left bg-light-primary-container border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-sm text-light-on-primary-container transition-transform active:scale-[0.98]"
         >
           <div className="flex items-center justify-between w-full">
-            <span className="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant">
-              <span className="material-symbols-outlined text-[34px]" aria-hidden="true">qr_code_scanner</span>
+            <span className="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant">
+              <span className="material-symbols-outlined text-[30px]" aria-hidden="true">qr_code_scanner</span>
             </span>
-            <span className="material-symbols-outlined text-[28px] text-light-on-primary-container" aria-hidden="true">arrow_forward</span>
+            <span className="material-symbols-outlined text-[26px] text-light-on-primary-container" aria-hidden="true">arrow_forward</span>
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <h2 className="font-headline text-headline-lg text-light-on-primary-container">Recibir Mercancía</h2>
-            <p className="font-body text-body-lg text-light-on-primary-container">Escanear Entrada</p>
+            <p className="font-body text-body-md text-light-on-primary-container">Escanear Entrada</p>
           </div>
         </button>
 
         <button
           type="button"
           onClick=${() => onOpenScanner('salida')}
-          className="w-full min-h-[176px] text-left bg-light-warning-container border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md text-light-on-warning-container transition-transform active:scale-[0.98]"
+          className="w-full min-h-[144px] text-left bg-light-warning-container border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-sm text-light-on-warning-container transition-transform active:scale-[0.98]"
         >
           <div className="flex items-center justify-between w-full">
-            <span className="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-container-lowest text-light-warning border border-light-outline-variant">
-              <span className="material-symbols-outlined text-[34px]" aria-hidden="true">outbox</span>
+            <span className="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-surface-container-lowest text-light-warning border border-light-outline-variant">
+              <span className="material-symbols-outlined text-[30px]" aria-hidden="true">outbox</span>
             </span>
-            <span className="material-symbols-outlined text-[28px] text-light-on-warning-container" aria-hidden="true">arrow_forward</span>
+            <span className="material-symbols-outlined text-[26px] text-light-on-warning-container" aria-hidden="true">arrow_forward</span>
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <h2 className="font-headline text-headline-lg text-light-on-warning-container">Sacar de Bodega</h2>
-            <p className="font-body text-body-lg text-light-on-warning-container">Escanear Salida</p>
+            <p className="font-body text-body-md text-light-on-warning-container">Escanear Salida (FEFO)</p>
           </div>
+        </button>
+
+        <button
+          type="button"
+          onClick=${onOpenModify}
+          className="w-full min-h-[112px] text-left bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md text-light-on-surface transition-transform active:scale-[0.98]"
+        >
+          <div className="flex items-center gap-gutter-md">
+            <span className="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-secondary-container text-light-secondary border border-light-outline-variant shrink-0">
+              <span className="material-symbols-outlined text-[28px]" aria-hidden="true">edit_note</span>
+            </span>
+            <div>
+              <h2 className="font-headline text-headline-md text-light-on-surface">Modificar Unidades</h2>
+              <p className="font-body text-body-md text-light-on-surface-variant">Ajustar conteo de un lote</p>
+            </div>
+          </div>
+          <span className="material-symbols-outlined text-[26px] text-light-on-surface-variant" aria-hidden="true">arrow_forward</span>
         </button>
       </main>
 
       <footer className="flex items-center justify-center gap-gutter-sm py-gutter-sm px-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
         <span className="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">verified_user</span>
         <p className="font-body text-body-md text-light-on-surface-variant">Control estricto FEFO activo</p>
+      </footer>
+    </div>
+  `
+}
+
+function ModifyUnitsView({ products, batches, onBack, onSaveUnits }) {
+  const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || '')
+  const productBatches = batches
+    .filter((b) => b.productId === selectedProductId)
+    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+
+  const [selectedBatchId, setSelectedBatchId] = useState(productBatches[0]?.id || '')
+  const activeBatch = productBatches.find((b) => b.id === selectedBatchId) || productBatches[0]
+  const [units, setUnits] = useState(activeBatch ? activeBatch.boxes : 0)
+
+  const selectedProduct = products.find((p) => p.id === selectedProductId)
+
+  const handleProductChange = (id) => {
+    setSelectedProductId(id)
+    const list = batches.filter((b) => b.productId === id).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+    const first = list[0]
+    setSelectedBatchId(first?.id || '')
+    setUnits(first ? first.boxes : 0)
+  }
+
+  const handleBatchChange = (bid) => {
+    setSelectedBatchId(bid)
+    const found = productBatches.find((b) => b.id === bid)
+    setUnits(found ? found.boxes : 0)
+  }
+
+  return html`
+    <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-background flex flex-col justify-between px-page-margin py-gutter-lg gap-gutter-lg">
+      <header className="flex items-center justify-between gap-gutter-sm">
+        <button
+          type="button"
+          onClick=${onBack}
+          aria-label="Volver a inicio"
+          className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface"
+        >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">arrow_back</span>
+        </button>
+        <span className="px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+          Modificar Unidades
+        </span>
+      </header>
+
+      <main className="flex-1 flex flex-col gap-gutter-md">
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="mod-prod" className="font-label text-label-sm text-light-on-surface-variant">Producto</label>
+            <select
+              id="mod-prod"
+              value=${selectedProductId}
+              onChange=${(e) => handleProductChange(e.target.value)}
+              className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-headline text-body-lg text-light-on-surface py-gutter-sm px-gutter-md"
+            >
+              ${products.map((p) => html`<option key=${p.id} value=${p.id}>${p.supplier} • ${p.name}</option>`)}
+            </select>
+          </div>
+
+          ${selectedProduct?.lastActivity && html`
+            <div className="px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low font-body text-body-md text-light-on-surface-variant">
+              Último mov.: <strong>${selectedProduct.lastActivity.user}</strong> (${selectedProduct.lastActivity.action} ${selectedProduct.lastActivity.detail}) • ${selectedProduct.lastActivity.timestamp}
+            </div>
+          `}
+
+          ${productBatches.length === 0
+            ? html`<p className="font-body text-body-md text-light-error">Este producto no tiene lotes registrados. Usa "Recibir Mercancía" para agregar un lote.</p>`
+            : html`
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="mod-batch" className="font-label text-label-sm text-light-on-surface-variant">Lote y ubicación</label>
+                  <select
+                    id="mod-batch"
+                    value=${activeBatch?.id || ''}
+                    onChange=${(e) => handleBatchChange(e.target.value)}
+                    className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-md text-light-on-surface py-gutter-sm px-gutter-md"
+                  >
+                    ${productBatches.map((b) => html`
+                      <option key=${b.id} value=${b.id}>
+                        ${b.id} • Vence ${formatDateES(b.expiryDate)} • ${formatLocation(b)} (Actual: ${b.boxes})
+                      </option>
+                    `)}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between gap-gutter-md pt-gutter-sm border-t border-light-outline-variant">
+                  <div>
+                    <span className="font-label text-label-lg text-light-on-surface block">Nueva cantidad</span>
+                    <span className="font-body text-body-md text-light-on-surface-variant">${selectedProduct?.unitLabel}</span>
+                  </div>
+                  <div className="flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-xs">
+                    <button
+                      type="button"
+                      onClick=${() => setUnits((u) => Math.max(0, u - 1))}
+                      aria-label="Disminuir unidades"
+                      className="inline-flex items-center justify-center w-14 h-14 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface active:scale-[0.96]"
+                    >
+                      <span className="material-symbols-outlined text-[24px]" aria-hidden="true">remove</span>
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      value=${units}
+                      onChange=${(e) => setUnits(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-16 text-center bg-transparent border-0 font-mono text-mono-lg text-light-on-surface tabular-nums focus:ring-0"
+                    />
+                    <button
+                      type="button"
+                      onClick=${() => setUnits((u) => u + 1)}
+                      aria-label="Aumentar unidades"
+                      className="inline-flex items-center justify-center w-14 h-14 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface active:scale-[0.96]"
+                    >
+                      <span className="material-symbols-outlined text-[24px]" aria-hidden="true">add</span>
+                    </button>
+                  </div>
+                </div>
+              `}
+        </div>
+      </main>
+
+      <footer>
+        <button
+          type="button"
+          disabled=${!activeBatch}
+          onClick=${() => activeBatch && onSaveUnits(selectedProduct.id, activeBatch.id, units)}
+          className="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[56px] px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-headline text-label-lg disabled:opacity-50"
+        >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">save</span>
+          <span>Guardar Nuevo Conteo</span>
+        </button>
       </footer>
     </div>
   `
@@ -1051,6 +1199,11 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                         <div>
                           <span className="font-label text-label-sm text-light-primary block">${product.supplier}</span>
                           <h2 className="font-title text-title-lg text-light-on-surface">${product.name}</h2>
+                          ${product.lastActivity && html`
+                            <p className="font-label text-label-sm text-light-on-surface-variant">
+                              Último mov.: ${product.lastActivity.user} • ${product.lastActivity.action} ${product.lastActivity.detail} (${product.lastActivity.timestamp})
+                            </p>
+                          `}
                         </div>
                         ${isLow && html`
                           <span className="px-gutter-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">
@@ -1299,14 +1452,20 @@ function App() {
     const targetBatch = store.batches.find((b) => b.id === batchId)
     const product = store.products.find((p) => p.id === targetBatch?.productId)
     if (!targetBatch || !product) return
+    const stamp = nowStamp()
 
     setStore((prev) => ({
       ...prev,
+      products: prev.products.map((p) =>
+        p.id === product.id
+          ? { ...p, lastActivity: { user: activeUser, action: 'Sacó', detail: `-${boxesRemoved}`, timestamp: stamp } }
+          : p
+      ),
       batches: prev.batches.map((b) => (b.id === batchId ? { ...b, boxes: Math.max(0, b.boxes - boxesRemoved) } : b)),
       logs: [
         {
           id: `log-${Date.now()}`,
-          timestamp: nowStamp(),
+          timestamp: stamp,
           user: activeUser,
           type: 'SALIDA',
           productName: `${product.name} (${product.supplier})`,
@@ -1322,6 +1481,7 @@ function App() {
   const handleRegisterEntry = ({ productId, expiryDate, boxes, shelf, level, position }) => {
     const product = store.products.find((p) => p.id === productId)
     if (!product) return
+    const stamp = nowStamp()
 
     const newBatch = {
       id: `L-${String(Date.now()).slice(-4)}`,
@@ -1335,11 +1495,16 @@ function App() {
 
     setStore((prev) => ({
       ...prev,
+      products: prev.products.map((p) =>
+        p.id === productId
+          ? { ...p, shortage: false, lastActivity: { user: activeUser, action: 'Agregó', detail: `+${boxes}`, timestamp: stamp } }
+          : p
+      ),
       batches: [...prev.batches, newBatch],
       logs: [
         {
           id: `log-${Date.now()}`,
-          timestamp: nowStamp(),
+          timestamp: stamp,
           user: activeUser,
           type: 'ENTRADA',
           productName: `${product.name} (${product.supplier})`,
@@ -1349,6 +1514,37 @@ function App() {
       ],
     }))
     showToast(`Entrada registrada: +${boxes} de ${product.name}`)
+    setScreen('home')
+  }
+
+  const handleModifyUnits = (productId, batchId, newUnits) => {
+    const product = store.products.find((p) => p.id === productId)
+    const targetBatch = store.batches.find((b) => b.id === batchId)
+    if (!product || !targetBatch) return
+    const stamp = nowStamp()
+    const prevUnits = targetBatch.boxes
+
+    setStore((prev) => ({
+      ...prev,
+      products: prev.products.map((p) =>
+        p.id === productId
+          ? { ...p, lastActivity: { user: activeUser, action: 'Modificó', detail: `${prevUnits} → ${newUnits}`, timestamp: stamp } }
+          : p
+      ),
+      batches: prev.batches.map((b) => (b.id === batchId ? { ...b, boxes: newUnits } : b)),
+      logs: [
+        {
+          id: `log-${Date.now()}`,
+          timestamp: stamp,
+          user: activeUser,
+          type: 'MODIFICACION',
+          productName: `${product.name} (${product.supplier})`,
+          details: `Ajuste de unidades: ${prevUnits} → ${newUnits} • Lote ${targetBatch.id} (${formatLocation(targetBatch)})`,
+        },
+        ...prev.logs,
+      ],
+    }))
+    showToast(`Unidades actualizadas: ${product.name} (${prevUnits} → ${newUnits})`)
     setScreen('home')
   }
 
@@ -1409,11 +1605,21 @@ function App() {
         />
       `}
 
+      ${screen === 'modify' && html`
+        <${ModifyUnitsView}
+          products=${store.products}
+          batches=${store.batches}
+          onBack=${() => setScreen('home')}
+          onSaveUnits=${handleModifyUnits}
+        />
+      `}
+
       ${screen === 'home' && viewMode === 'employee' && html`
         <${EmployeeHome}
           userName=${currentUser.username}
           onLogout=${handleLogout}
           onOpenScanner=${handleOpenScanner}
+          onOpenModify=${() => setScreen('modify')}
         />
       `}
 
