@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>La Alegría — CaféStock FEFO</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'emerald-signal': '#10B981',
+              'amber-signal': '#F59E0B',
+              'coral-signal': '#EF4444',
+              'light-primary': '#005C55',
+              'light-on-primary': '#FFFFFF',
+              'light-primary-container': '#CCFBF1',
+              'light-on-primary-container': '#0F766E',
+              'light-secondary': '#006398',
+              'light-on-secondary': '#FFFFFF',
+              'light-secondary-container': '#E0F2FE',
+              'light-on-secondary-container': '#00476E',
+              'light-optimal': '#006C49',
+              'light-on-optimal': '#FFFFFF',
+              'light-optimal-container': '#D1FAE5',
+              'light-on-optimal-container': '#002113',
+              'light-warning': '#855300',
+              'light-on-warning': '#FFFFFF',
+              'light-warning-container': '#FEF3C7',
+              'light-on-warning-container': '#2A1700',
+              'light-error': '#B91A24',
+              'light-on-error': '#FFFFFF',
+              'light-error-container': '#FEE2E2',
+              'light-on-error-container': '#930013',
+              'light-background': '#F8FAFC',
+              'light-on-background': '#0B1C30',
+              'light-surface': '#F8FAFC',
+              'light-surface-container-lowest': '#FFFFFF',
+              'light-surface-container-low': '#F1F5F9',
+              'light-surface-container': '#E2E8F0',
+              'light-surface-container-high': '#CBD5E1',
+              'light-on-surface': '#0B1C30',
+              'light-on-surface-variant': '#3E4947',
+              'light-outline': '#64748B',
+              'light-outline-variant': '#CBD5E1',
+              'light-inverse-surface': '#0F172A',
+              'light-inverse-on-surface': '#F8FAFC',
+            },
+            borderRadius: {
+              sm: '6px',
+              DEFAULT: '12px',
+              md: '16px',
+              lg: '20px',
+              xl: '28px',
+              full: '9999px',
+            },
+            spacing: {
+              'gutter-xs': '4px',
+              'gutter-sm': '8px',
+              'gutter-md': '16px',
+              'gutter-lg': '24px',
+              'gutter-xl': '32px',
+              'page-margin': '20px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+              title: ['"Plus Jakarta Sans"', 'sans-serif'],
+              body: ['"Instrument Sans"', 'sans-serif'],
+              label: ['"Instrument Sans"', 'sans-serif'],
+              mono: ['"Red Hat Mono"', 'monospace'],
+            },
+            fontSize: {
+              'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '800' }],
+              'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '800' }],
+              'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+              'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+              'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+              'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+              'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+              'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+              'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+              'mono-lg': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+              'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            },
+          },
+        },
+      }
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Red+Hat+Mono:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      @media print {
+        .no-print { display: none !important; }
+      }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-light-surface-container-low text-light-on-surface font-body antialiased">
+    <div id="root"></div>
+    <script type="text/babel" src="./app.jsx"></script>
+  </body>
+</html>

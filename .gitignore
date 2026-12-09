@@ -1,0 +1,4 @@
+node_modules/
+dist/
+_stitch_ref/
+.DS_Store

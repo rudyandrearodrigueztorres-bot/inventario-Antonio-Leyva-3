@@ -1,0 +1,135 @@
+export const SHELVES = ['A', 'B', 'C']
+export const LEVELS = [1, 2, 3]
+
+export const INITIAL_PRODUCTS = [
+  {
+    id: 'prod-leche',
+    name: 'Leche Entera 1L',
+    barcode: '7701234567890',
+    unitLabel: 'Caja x 12 uds',
+    minStockBoxes: 6,
+  },
+  {
+    id: 'prod-cafe',
+    name: 'Café Espresso Grano 1kg',
+    barcode: '7709876543210',
+    unitLabel: 'Bolsa x 6 uds',
+    minStockBoxes: 5,
+  },
+  {
+    id: 'prod-vainilla',
+    name: 'Jarabe de Vainilla 750ml',
+    barcode: '7705554443332',
+    unitLabel: 'Caja x 6 uds',
+    minStockBoxes: 4,
+  },
+  {
+    id: 'prod-crema',
+    name: 'Crema para Batir 500ml',
+    barcode: '7702223334441',
+    unitLabel: 'Caja x 12 uds',
+    minStockBoxes: 4,
+  },
+]
+
+export const INITIAL_BATCHES = [
+  {
+    id: 'L-101',
+    productId: 'prod-leche',
+    expiryDate: '2026-12-12',
+    boxes: 4,
+    shelf: 'B',
+    level: 2,
+    position: 'Adelante',
+  },
+  {
+    id: 'L-102',
+    productId: 'prod-leche',
+    expiryDate: '2027-02-15',
+    boxes: 12,
+    shelf: 'B',
+    level: 3,
+    position: 'Atrás',
+  },
+  {
+    id: 'C-201',
+    productId: 'prod-cafe',
+    expiryDate: '2026-12-16',
+    boxes: 3,
+    shelf: 'C',
+    level: 1,
+    position: 'Adelante',
+  },
+  {
+    id: 'C-202',
+    productId: 'prod-cafe',
+    expiryDate: '2027-06-20',
+    boxes: 8,
+    shelf: 'C',
+    level: 2,
+    position: 'Atrás',
+  },
+  {
+    id: 'J-301',
+    productId: 'prod-vainilla',
+    expiryDate: '2026-12-13',
+    boxes: 2,
+    shelf: 'A',
+    level: 2,
+    position: 'Adelante',
+  },
+  {
+    id: 'J-302',
+    productId: 'prod-vainilla',
+    expiryDate: '2027-08-10',
+    boxes: 6,
+    shelf: 'A',
+    level: 3,
+    position: 'Atrás',
+  },
+  {
+    id: 'CR-401',
+    productId: 'prod-crema',
+    expiryDate: '2026-12-18',
+    boxes: 3,
+    shelf: 'A',
+    level: 1,
+    position: 'Adelante',
+  },
+  {
+    id: 'CR-402',
+    productId: 'prod-crema',
+    expiryDate: '2027-01-25',
+    boxes: 5,
+    shelf: 'A',
+    level: 1,
+    position: 'Atrás',
+  },
+]
+
+export const INITIAL_LOGS = [
+  {
+    id: 'log-1',
+    timestamp: '09/12/2026 08:15',
+    user: 'Sofía (Empleada)',
+    type: 'ENTRADA',
+    productName: 'Leche Entera 1L',
+    details: '+12 cajas • Vence 15/02/2027 • Estante B - Nivel 3',
+  },
+  {
+    id: 'log-2',
+    timestamp: '09/12/2026 09:40',
+    user: 'Sofía (Empleada)',
+    type: 'BLOQUEO_FEFO',
+    productName: 'Jarabe de Vainilla 750ml',
+    details: 'Intentó sacar lote 10/08/2027; redirigida a lote 13/12/2026 (Estante A - Nivel 2)',
+  },
+  {
+    id: 'log-3',
+    timestamp: '09/12/2026 09:42',
+    user: 'Sofía (Empleada)',
+    type: 'SALIDA',
+    productName: 'Jarabe de Vainilla 750ml',
+    details: '-1 caja • Vence 13/12/2026 • Estante A - Nivel 2',
+  },
+]
