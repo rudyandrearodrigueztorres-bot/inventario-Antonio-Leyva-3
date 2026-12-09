@@ -4,6 +4,116 @@ const html = htm.bind(React.createElement)
 const SHELVES = ['A', 'B', 'C']
 const LEVELS = [1, 2, 3]
 
+const USERS = [
+  { username: 'Leidy', password: '2620', role: 'employee', label: 'Leidy (Empleada)' },
+  { username: 'Fanny', password: '2025', role: 'employee', label: 'Fanny (Empleada)' },
+  { username: 'Andrea', password: 'contrasena1234', role: 'admin', label: 'Andrea (Admin)' },
+]
+
+function LoginScreen({ onLogin }) {
+  const [username, setUsername] = useState('Leidy')
+  const [password, setPassword] = useState('')
+  const [showPass, setShowPass] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    const found = USERS.find(
+      (u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.password === password
+    )
+    if (!found) {
+      setError('Usuario o contraseña incorrectos')
+      return
+    }
+    setError('')
+    onLogin(found)
+  }
+
+  return html`
+    <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-background flex flex-col justify-center px-page-margin py-gutter-lg">
+      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-lg">
+        <header className="flex flex-col gap-gutter-xs text-center items-center">
+          <span className="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-primary-container text-light-primary mb-gutter-xs">
+            <span className="material-symbols-outlined text-[32px]" aria-hidden="true">coffee</span>
+          </span>
+          <span className="font-label text-label-sm text-light-primary">Cafetería La Alegría</span>
+          <h1 className="font-display text-display-lg-mobile text-light-on-surface">CaféStock FEFO</h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Inicia sesión para gestionar inventario y escáner
+          </p>
+        </header>
+
+        <form onSubmit=${handleSubmit} className="flex flex-col gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="login-user" className="font-label text-label-sm text-light-on-surface-variant">
+              Usuario
+            </label>
+            <select
+              id="login-user"
+              value=${username}
+              onChange=${(e) => {
+                setUsername(e.target.value)
+                setError('')
+              }}
+              className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-headline text-body-lg text-light-on-surface py-gutter-sm px-gutter-md"
+            >
+              ${USERS.map((u) => html`
+                <option key=${u.username} value=${u.username}>
+                  ${u.username} (${u.role === 'admin' ? 'Administrador' : 'Empleado'})
+                </option>
+              `)}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="login-pass" className="font-label text-label-sm text-light-on-surface-variant">
+              Contraseña
+            </label>
+            <div className="flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs">
+              <input
+                id="login-pass"
+                type=${showPass ? 'text' : 'password'}
+                value=${password}
+                onChange=${(e) => {
+                  setPassword(e.target.value)
+                  setError('')
+                }}
+                placeholder="Ingresa tu contraseña"
+                className="w-full bg-transparent border-0 p-0 py-gutter-xs font-mono text-body-lg text-light-on-surface focus:ring-0"
+                required
+              />
+              <button
+                type="button"
+                onClick=${() => setShowPass((v) => !v)}
+                aria-label="Mostrar u ocultar contraseña"
+                className="text-light-on-surface-variant p-1"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  ${showPass ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          ${error && html`
+            <div role="alert" className="px-gutter-md py-gutter-sm rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm text-center">
+              ${error}
+            </div>
+          `}
+
+          <button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[54px] rounded-md bg-light-primary text-light-on-primary font-headline text-label-lg active:scale-[0.98]"
+          >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">login</span>
+            <span>Entrar</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  `
+}
+
 const INITIAL_PRODUCTS = [
   { id: 'prod-queso', supplier: 'CIFUENTES', name: 'Queso en lonchas / tajado', barcode: '8410001000011', unitLabel: 'Cajas', minStockBoxes: 2, stockNote: '3 cajas', shortage: false },
   { id: 'prod-jamon-pavo', supplier: 'DIA', name: 'Jamón de pavo', barcode: '8410001000028', unitLabel: 'Paquetes', minStockBoxes: 2, stockNote: 'hay 3', shortage: false },
@@ -212,7 +322,7 @@ function exportInventoryCSV(products, batches) {
   URL.revokeObjectURL(url)
 }
 
-function EmployeeHome({ userName, onSwitchToAdmin, onOpenScanner }) {
+function EmployeeHome({ userName, onLogout, onOpenScanner }) {
   return html`
     <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-background flex flex-col justify-between px-page-margin py-gutter-lg">
       <header className="flex items-start justify-between gap-gutter-sm">
@@ -231,14 +341,14 @@ function EmployeeHome({ userName, onSwitchToAdmin, onOpenScanner }) {
 
         <button
           type="button"
-          onClick=${onSwitchToAdmin}
-          aria-label="Cambiar a modo administrador"
+          onClick=${onLogout}
+          aria-label="Cerrar sesión o cambiar usuario"
           className="inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface transition-colors hover:bg-light-surface-container-low active:scale-[0.97]"
         >
           <span className="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">
-            switch_account
+            logout
           </span>
-          <span className="font-label text-label-sm text-light-on-surface">Admin</span>
+          <span className="font-label text-label-sm text-light-on-surface">Salir</span>
         </button>
       </header>
 
@@ -767,7 +877,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
   `
 }
 
-function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmployee, onOpenScanner, onAddProduct, onResetDemo, onSwitchUser }) {
+function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmployee, onLogout, onOpenScanner, onAddProduct, onResetDemo }) {
   const [tab, setTab] = useState('dashboard')
   const [filter, setFilter] = useState('todos')
   const [newProdSupplier, setNewProdSupplier] = useState('MOCAY')
@@ -1025,21 +1135,11 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
         ${tab === 'logs' && html`
           <main className="flex flex-col gap-gutter-md">
             <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
-              <h2 className="font-headline text-title-lg text-light-on-surface">Usuario activo</h2>
-              <div className="grid grid-cols-2 gap-gutter-sm">
-                ${['Sofía (Empleada)', 'Carlos (Admin)'].map((u) => html`
-                  <button
-                    key=${u}
-                    type="button"
-                    onClick=${() => onSwitchUser(u)}
-                    className=${`min-h-[44px] rounded-md px-gutter-sm font-label text-label-sm border ${
-                      activeUser === u ? 'bg-light-primary-container text-light-on-primary-container border-light-primary' : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant'
-                    }`}
-                  >
-                    ${u}
-                  </button>
-                `)}
-              </div>
+              <h2 className="font-headline text-title-lg text-light-on-surface">Sesión activa</h2>
+              <p className="font-body text-body-md text-light-on-surface-variant">Conectada como: <strong>${activeUser}</strong></p>
+              <button type="button" onClick=${onLogout} className="min-h-[44px] rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">
+                Cerrar sesión / Cambiar usuario
+              </button>
               <button type="button" onClick=${onResetDemo} className="mt-gutter-xs min-h-[40px] rounded-md border border-coral-signal text-light-error font-label text-label-sm">
                 Restablecer inventario del Excel
               </button>
@@ -1106,14 +1206,44 @@ function nowStamp() {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const SESSION_KEY = 'la_alegria_session_v1'
+
+function loadSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
 function App() {
   const [store, setStore] = useState(loadState)
-  const [role, setRole] = useState('employee')
-  const [activeUser, setActiveUser] = useState('Sofía (Empleada)')
+  const [currentUser, setCurrentUser] = useState(loadSession)
+  const [viewMode, setViewMode] = useState(() => loadSession()?.role || 'employee')
   const [screen, setScreen] = useState('home')
   const [scannerMode, setScannerMode] = useState('salida')
   const [validationContext, setValidationContext] = useState(null)
   const [toast, setToast] = useState('')
+
+  const activeUser = currentUser?.label || 'Usuario'
+
+  const handleLogin = (user) => {
+    setCurrentUser(user)
+    setViewMode(user.role)
+    setScreen('home')
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user))
+    } catch {}
+  }
+
+  const handleLogout = () => {
+    setCurrentUser(null)
+    setScreen('home')
+    try {
+      sessionStorage.removeItem(SESSION_KEY)
+    } catch {}
+  }
 
   useEffect(() => {
     try {
@@ -1233,6 +1363,10 @@ function App() {
     showToast('Inventario del Excel restablecido')
   }
 
+  if (!currentUser) {
+    return html`<${LoginScreen} onLogin=${handleLogin} />`
+  }
+
   return html`
     <div className="min-h-screen bg-light-surface-container-low">
       ${toast && html`
@@ -1275,31 +1409,25 @@ function App() {
         />
       `}
 
-      ${screen === 'home' && role === 'employee' && html`
+      ${screen === 'home' && viewMode === 'employee' && html`
         <${EmployeeHome}
-          userName=${activeUser.split(' ')[0]}
-          onSwitchToAdmin=${() => {
-            setRole('admin')
-            setActiveUser('Carlos (Admin)')
-          }}
+          userName=${currentUser.username}
+          onLogout=${handleLogout}
           onOpenScanner=${handleOpenScanner}
         />
       `}
 
-      ${screen === 'home' && role === 'admin' && html`
+      ${screen === 'home' && viewMode === 'admin' && html`
         <${AdminDashboard}
           products=${store.products}
           batches=${store.batches}
           logs=${store.logs}
           activeUser=${activeUser}
-          onSwitchToEmployee=${() => {
-            setRole('employee')
-            setActiveUser('Sofía (Empleada)')
-          }}
+          onSwitchToEmployee=${() => setViewMode('employee')}
+          onLogout=${handleLogout}
           onOpenScanner=${handleOpenScanner}
           onAddProduct=${handleAddProduct}
           onResetDemo=${handleResetDemo}
-          onSwitchUser=${setActiveUser}
         />
       `}
     </div>
