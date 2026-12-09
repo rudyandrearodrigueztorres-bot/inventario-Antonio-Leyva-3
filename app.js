@@ -116,30 +116,44 @@ function extractDateFromOCRText(text) {
   if (!text) return null
   const clean = text.replace(/\s+/g, ' ').trim()
 
-  // 1) DD/MM/YYYY o DD-MM-YYYY o DD.MM.YYYY
-  const dmy = /\b(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20\d{2})\b/.exec(clean)
-  if (dmy) {
-    const dd = dmy[1].padStart(2, '0')
-    const mm = dmy[2].padStart(2, '0')
-    return `${dd}/${mm}/${dmy[3]}`
+  // 1) DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY o DD MM YYYY
+  const dmy4 = /\b(0?[1-9]|[12]\d|3[01])[\/\-. ](0?[1-9]|1[0-2])[\/\-. ](20\d{2})\b/.exec(clean)
+  if (dmy4) {
+    return `${dmy4[1].padStart(2, '0')}/${dmy4[2].padStart(2, '0')}/${dmy4[3]}`
   }
 
-  // 2) YYYY-MM-DD o YYYY/MM/DD
+  // 2) DD/MM/YY, DD-MM-YY, DD.MM.YY o DD MM YY (muy común en envases)
+  const dmy2 = /\b(0?[1-9]|[12]\d|3[01])[\/\-. ](0?[1-9]|1[0-2])[\/\-. ](\d{2})\b/.exec(clean)
+  if (dmy2) {
+    return `${dmy2[1].padStart(2, '0')}/${dmy2[2].padStart(2, '0')}/20${dmy2[3]}`
+  }
+
+  // 3) DD MES YYYY / DD-MES-YY (ENE/JAN, FEB, MAR, ABR/APR, MAY, JUN, JUL, AGO/AUG, SEP, OCT, NOV, DIC/DEC)
+  const months = {
+    ene: '01', jan: '01', feb: '02', mar: '03', abr: '04', apr: '04',
+    may: '05', jun: '06', jul: '07', ago: '08', aug: '08', sep: '09',
+    oct: '10', nov: '11', dic: '12', dec: '12',
+  }
+  const dmon = /\b(0?[1-9]|[12]\d|3[01])[\s\-./]*(ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|oct|nov|dic|dec)[\s\-./]*(\d{2,4})\b/i.exec(clean)
+  if (dmon) {
+    const mm = months[dmon[2].toLowerCase()]
+    const yy = dmon[3].length === 2 ? `20${dmon[3]}` : dmon[3]
+    if (mm) return `${dmon[1].padStart(2, '0')}/${mm}/${yy}`
+  }
+
+  // 4) YYYY-MM-DD o YYYY/MM/DD
   const ymd = /\b(20\d{2})[\/\-.](0?[1-9]|1[0-2])[\/\-.](0?[1-9]|[12]\d|3[01])\b/.exec(clean)
   if (ymd) {
-    const mm = ymd[2].padStart(2, '0')
-    const dd = ymd[3].padStart(2, '0')
-    return `${dd}/${mm}/${ymd[1]}`
+    return `${ymd[3].padStart(2, '0')}/${ymd[2].padStart(2, '0')}/${ymd[1]}`
   }
 
-  // 3) MM/YYYY
+  // 5) MM/YYYY
   const my4 = /\b(0?[1-9]|1[0-2])[\/\-.](20\d{2})\b/.exec(clean)
   if (my4) {
-    const mm = my4[1].padStart(2, '0')
-    return `01/${mm}/${my4[2]}`
+    return `01/${my4[1].padStart(2, '0')}/${my4[2]}`
   }
 
-  // 4) MM/YY
+  // 6) MM/YY
   const my2 = /\b(0[1-9]|1[0-2])[\/\-.](\d{2})\b/.exec(clean)
   if (my2) {
     return `01/${my2[1]}/20${my2[2]}`
@@ -813,7 +827,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     let best = null
     let bestScore = 0
     for (const p of productsRef.current) {
-      const words = normalizeText(p.name).split(/\s+/).filter((w) => w.length >= 3)
+      const words = `${normalizeText(p.name)} ${normalizeText(p.supplier)}`.split(/\s+/).filter((w) => w.length >= 3)
       const hits = words.filter((w) => norm.includes(w)).length
       if (hits > bestScore) {
         bestScore = hits
@@ -823,6 +837,18 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     return bestScore > 0 ? best : null
   }
 
+  const preprocessCanvasForOCR = (srcCanvas) => {
+    const ocrCanvas = document.createElement('canvas')
+    const targetW = Math.max(960, Math.min(1280, srcCanvas.width))
+    const ratio = srcCanvas.height / Math.max(1, srcCanvas.width)
+    ocrCanvas.width = targetW
+    ocrCanvas.height = Math.round(targetW * ratio)
+    const ctx = ocrCanvas.getContext('2d')
+    ctx.filter = 'grayscale(1) contrast(175%) brightness(108%)'
+    ctx.drawImage(srcCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height)
+    return ocrCanvas
+  }
+
   const analyzeCapturedCanvas = async (canvas) => {
     setOcrBusy(true)
     setDetectedBanner('Analizando imagen (código + OCR)...')
@@ -830,8 +856,11 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     const foundParts = []
 
     try {
-      const photoUrl = canvas.toDataURL('image/jpeg', 0.72)
-      setCapturedPhoto(photoUrl)
+      const thumbCanvas = document.createElement('canvas')
+      thumbCanvas.width = 320
+      thumbCanvas.height = Math.round(320 * (canvas.height / Math.max(1, canvas.width)))
+      thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height)
+      setCapturedPhoto(thumbCanvas.toDataURL('image/jpeg', 0.72))
 
       // 1) Intentar leer código de barras desde la imagen capturada
       let detectedBarcode = null
@@ -865,10 +894,19 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
         }
       }
 
-      // 2) Ejecutar OCR sobre la imagen para auto-rellenar fecha, producto y cantidad
+      // 2) Ejecutar OCR con contraste mejorado para auto-rellenar fecha, producto y cantidad
+      let snippet = ''
       if (window.Tesseract) {
-        const { data } = await window.Tesseract.recognize(canvas, 'eng')
-        const rawText = data?.text || ''
+        const ocrCanvas = preprocessCanvasForOCR(canvas)
+        const { data } = await window.Tesseract.recognize(ocrCanvas, 'eng', {
+          logger: (m) => {
+            if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+              setDetectedBanner(`Leyendo texto OCR ${Math.round(m.progress * 100)}%...`)
+            }
+          },
+        })
+        const rawText = (data?.text || '').trim()
+        snippet = rawText.replace(/\s+/g, ' ').slice(0, 45)
 
         if (!matchedProduct && !detectedBarcode) {
           const byText = matchProductFromOCR(rawText)
@@ -901,12 +939,15 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
         setAutoFillSummary(summary)
         setDetectedBanner(summary)
       } else {
-        setAutoFillSummary('Foto guardada — completa o edita los datos manualmente')
-        setDetectedBanner('Foto guardada — usa Editar manualmente si falta algún dato')
+        const msg = snippet ? `OCR leyó "${snippet}" — edita manualmente` : 'Foto guardada — acerca más la fecha o edita manualmente'
+        setAutoFillSummary(msg)
+        setDetectedBanner(msg)
         setManualEdit(true)
       }
-    } catch {
-      setDetectedBanner('Foto guardada — edita manualmente los campos')
+    } catch (err) {
+      const msg = `Foto guardada — edita manualmente (${err?.message || 'OCR sin lectura'})`
+      setAutoFillSummary(msg)
+      setDetectedBanner(msg)
       setManualEdit(true)
     } finally {
       setOcrBusy(false)
@@ -920,8 +961,8 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
       return
     }
     const canvas = document.createElement('canvas')
-    const w = 640
-    const h = Math.round(w * (v.videoHeight / Math.max(1, v.videoWidth)))
+    const w = Math.max(960, v.videoWidth || 960)
+    const h = Math.round(w * ((v.videoHeight || 720) / Math.max(1, v.videoWidth || 960)))
     canvas.width = w
     canvas.height = h
     canvas.getContext('2d').drawImage(v, 0, 0, w, h)
@@ -935,7 +976,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     const url = URL.createObjectURL(file)
     img.onload = async () => {
       const canvas = document.createElement('canvas')
-      const w = 640
+      const w = Math.min(1280, Math.max(960, img.width))
       const h = Math.round(w * (img.height / Math.max(1, img.width)))
       canvas.width = w
       canvas.height = h
