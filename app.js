@@ -164,14 +164,25 @@ function getBatchStatus(isoDate) {
 }
 
 function validateFefoExit(batches, productId, scannedExpiryISO) {
-  const active = batches
-    .filter((b) => b.productId === productId && b.boxes > 0)
-    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+  if (!productId) return { authorized: false, reason: 'no_stock' }
 
-  if (active.length === 0) return { authorized: false, reason: 'no_stock' }
+  // 1. Filtrar únicamente los lotes activos del mismo producto con cantidad > 0
+  const productBatches = batches.filter(
+    (b) =>
+      b.productId === productId &&
+      Number(b.boxes) > 0 &&
+      b.status !== 'agotado' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate || '')
+  )
 
-  const earliestBatch = active[0]
-  const exactMatch = active.find((b) => b.expiryDate === scannedExpiryISO)
+  if (productBatches.length === 0) return { authorized: false, reason: 'no_stock' }
+
+  // 2. Ordenar solo los lotes de este producto por fecha de vencimiento ascendente
+  const sortedBatches = [...productBatches].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+
+  // 3. Comparar únicamente contra el primer lote del mismo producto
+  const earliestBatch = sortedBatches[0]
+  const exactMatch = sortedBatches.find((b) => b.expiryDate === scannedExpiryISO)
 
   if (scannedExpiryISO > earliestBatch.expiryDate) {
     return {

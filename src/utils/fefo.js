@@ -51,16 +51,23 @@ export function getBatchStatus(isoDate) {
  * Retorna { authorized: true, targetBatch } o { authorized: false, earliestBatch, reason }.
  */
 export function validateFefoExit(batches, productId, scannedExpiryISO) {
-  const active = batches
-    .filter((b) => b.productId === productId && b.boxes > 0)
-    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+  if (!productId) return { authorized: false, reason: 'no_stock' }
 
-  if (active.length === 0) {
+  const productBatches = batches.filter(
+    (b) =>
+      b.productId === productId &&
+      Number(b.boxes) > 0 &&
+      b.status !== 'agotado' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate || '')
+  )
+
+  if (productBatches.length === 0) {
     return { authorized: false, reason: 'no_stock' }
   }
 
-  const earliestBatch = active[0]
-  const exactMatch = active.find((b) => b.expiryDate === scannedExpiryISO)
+  const sortedBatches = [...productBatches].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+  const earliestBatch = sortedBatches[0]
+  const exactMatch = sortedBatches.find((b) => b.expiryDate === scannedExpiryISO)
 
   if (scannedExpiryISO > earliestBatch.expiryDate) {
     return {
