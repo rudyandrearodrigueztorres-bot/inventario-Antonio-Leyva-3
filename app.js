@@ -792,7 +792,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           const all = await navigator.mediaDevices.enumerateDevices()
           const cams = all.filter((d) => d.kind === 'videoinput')
           setVideoDevices(cams)
-        } catch {}
+        } catch { }
       }
     } catch (err) {
       setCameraState('denied')
@@ -853,7 +853,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           setTorchOn(next)
           setTorchMode(next ? 'hardware' : '')
           return
-        } catch {}
+        } catch { }
       }
     }
     setTorchOn(next)
@@ -887,16 +887,18 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
 
   return html`
     <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-inverse-surface flex flex-col justify-between relative">
-      <section className=${`relative w-full min-h-[320px] flex-1 overflow-hidden flex flex-col justify-between p-page-margin ${torchOn && torchMode === 'screen' ? 'ring-8 ring-inset ring-white bg-white/15' : ''}`}>
+      <section className=${`relative w-full h-[380px] shrink-0 overflow-hidden flex flex-col justify-between p-page-margin ${torchOn && torchMode === 'screen' ? 'ring-8 ring-inset ring-white bg-white/15' : ''}`}>
         <video
           ref=${videoRef}
           autoPlay
           playsInline
           muted
+          onCanPlay=${() => videoRef.current?.play().catch(() => {})}
+          style=${{ width: '100%', height: '100%', objectFit: 'cover' }}
           className="absolute inset-0 w-full h-full object-cover z-0"
         />
-        ${cameraState !== 'active' && html`<div className="absolute inset-0 z-0 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900" />`}
-        <div className=${`absolute inset-0 z-0 ${torchOn && torchMode === 'screen' ? 'bg-white/25' : 'bg-light-inverse-surface/25'}`} aria-hidden="true" />
+        ${cameraState !== 'active' && html`<div className="absolute inset-0 z-[1] bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 pointer-events-none" />`}
+        <div className=${`absolute inset-0 z-[2] pointer-events-none ${torchOn && torchMode === 'screen' ? 'bg-white/25' : 'bg-light-inverse-surface/20'}`} aria-hidden="true" />
 
         <header className="relative z-10 flex items-center justify-between gap-gutter-sm">
           <button
