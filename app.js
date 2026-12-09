@@ -716,7 +716,10 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
 
   const [cameraState, setCameraState] = useState('initializing')
   const [cameraError, setCameraError] = useState('')
+  const [videoDevices, setVideoDevices] = useState([])
+  const [deviceIdx, setDeviceIdx] = useState(0)
   const [torchOn, setTorchOn] = useState(false)
+  const [torchMode, setTorchMode] = useState('') // 'hardware' | 'screen' | ''
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || '')
   const [ocrDateText, setOcrDateText] = useState('29/05/2026')
   const [boxes, setBoxes] = useState(1)
@@ -728,7 +731,21 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
 
   const selectedProduct = products.find((p) => p.id === selectedProductId) || products[0]
 
-  const startCamera = async () => {
+  const attachStream = (stream) => {
+    const v = videoRef.current
+    if (!v) return
+    v.muted = true
+    v.playsInline = true
+    v.setAttribute('playsinline', '')
+    v.setAttribute('muted', '')
+    v.srcObject = stream
+    v.onloadedmetadata = () => {
+      v.play().catch(() => {})
+    }
+    v.play().catch(() => {})
+  }
+
+  const startCamera = async (explicitDeviceId = null) => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraState('unavailable')
       setCameraError('Tu navegador no soporta acceso a cámara en esta URL')
@@ -737,28 +754,51 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     setCameraState('initializing')
     setCameraError('')
     try {
-      let stream
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false,
-        })
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop())
       }
-      streamRef.current = stream
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        videoRef.current.play().catch(() => {})
+      let stream
+      if (explicitDeviceId) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: explicitDeviceId } },
+          audio: false,
+        })
+      } else {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false,
+          })
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+        }
       }
+
+      streamRef.current = stream
+      attachStream(stream)
       setCameraState('active')
+
+      if (navigator.mediaDevices.enumerateDevices) {
+        try {
+          const all = await navigator.mediaDevices.enumerateDevices()
+          const cams = all.filter((d) => d.kind === 'videoinput')
+          setVideoDevices(cams)
+        } catch {}
+      }
     } catch (err) {
       setCameraState('denied')
-      setCameraError(err?.message || 'Permiso de cámara denegado')
+      setCameraError(err?.name === 'NotAllowedError' ? 'Permiso denegado en el navegador' : (err?.message || 'No se pudo abrir la cámara'))
     }
+  }
+
+  const switchCamera = () => {
+    if (videoDevices.length < 2) {
+      startCamera()
+      return
+    }
+    const nextIdx = (deviceIdx + 1) % videoDevices.length
+    setDeviceIdx(nextIdx)
+    startCamera(videoDevices[nextIdx].deviceId)
   }
 
   useEffect(() => {
@@ -791,33 +831,30 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
       if (barcodeInterval) clearInterval(barcodeInterval)
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop())
     }
-  }, [products])
+  }, [])
 
   useEffect(() => {
-    if (cameraState === 'active' && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current
-      videoRef.current.play().catch(() => {})
+    if (cameraState === 'active' && streamRef.current) {
+      attachStream(streamRef.current)
     }
   }, [cameraState])
 
   const toggleTorch = async () => {
+    const next = !torchOn
     const track = streamRef.current?.getVideoTracks?.()[0]
-    if (!track || !track.getCapabilities) {
-      setTorchOn((v) => !v)
-      return
-    }
-    const caps = track.getCapabilities()
-    if (caps.torch) {
-      const next = !torchOn
-      try {
-        await track.applyConstraints({ advanced: [{ torch: next }] })
-        setTorchOn(next)
-      } catch {
-        setTorchOn(next)
+    if (track && track.getCapabilities) {
+      const caps = track.getCapabilities()
+      if (caps.torch) {
+        try {
+          await track.applyConstraints({ advanced: [{ torch: next }] })
+          setTorchOn(next)
+          setTorchMode(next ? 'hardware' : '')
+          return
+        } catch {}
       }
-    } else {
-      setTorchOn((v) => !v)
     }
+    setTorchOn(next)
+    setTorchMode(next ? 'screen' : '')
   }
 
   const applyPreset = (productId, dateES, label) => {
@@ -847,16 +884,16 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
 
   return html`
     <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-inverse-surface flex flex-col justify-between relative">
-      <section className="relative w-full min-h-[320px] flex-1 overflow-hidden flex flex-col justify-between p-page-margin">
+      <section className=${`relative w-full min-h-[320px] flex-1 overflow-hidden flex flex-col justify-between p-page-margin ${torchOn && torchMode === 'screen' ? 'ring-8 ring-inset ring-white bg-white/15' : ''}`}>
         <video
           ref=${videoRef}
           autoPlay
           playsInline
           muted
-          className=${`absolute inset-0 w-full h-full object-cover ${cameraState === 'active' ? 'opacity-100' : 'opacity-0'}`}
+          className="absolute inset-0 w-full h-full object-cover z-0"
         />
-        ${cameraState !== 'active' && html`<div className="absolute inset-0 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900" />`}
-        <div className="absolute inset-0 bg-light-inverse-surface/45" aria-hidden="true" />
+        ${cameraState !== 'active' && html`<div className="absolute inset-0 z-0 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900" />`}
+        <div className=${`absolute inset-0 z-0 ${torchOn && torchMode === 'screen' ? 'bg-white/25' : 'bg-light-inverse-surface/25'}`} aria-hidden="true" />
 
         <header className="relative z-10 flex items-center justify-between gap-gutter-sm">
           <button
@@ -904,10 +941,27 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             <span className="font-mono text-mono-md text-amber-signal tabular-nums">${ocrDateText || 'DD/MM/AAAA'}</span>
           </div>
 
+          ${cameraState === 'active' && videoDevices.length > 1 && html`
+            <button
+              type="button"
+              onClick=${switchCamera}
+              className="px-gutter-md py-gutter-xs rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface border border-light-outline-variant/50 font-label text-label-sm inline-flex items-center gap-gutter-xs"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cameraswitch</span>
+              <span>Cambiar cámara (${deviceIdx + 1}/${videoDevices.length})</span>
+            </button>
+          `}
+
+          ${torchOn && html`
+            <span className="px-gutter-sm py-0.5 rounded-full bg-amber-signal text-light-on-warning-container font-label text-label-sm">
+              ${torchMode === 'hardware' ? 'Linterna LED encendida' : 'Luz de pantalla encendida'}
+            </span>
+          `}
+
           ${cameraState !== 'active' && html`
             <button
               type="button"
-              onClick=${startCamera}
+              onClick=${() => startCamera()}
               className="px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shadow"
             >
               ${cameraState === 'initializing' ? 'Iniciando cámara...' : `Activar cámara (${cameraError || 'toca aquí'})`}
