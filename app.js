@@ -52,9 +52,9 @@ function LoginScreen({ onLogin }) {
               id="login-user"
               value=${username}
               onChange=${(e) => {
-                setUsername(e.target.value)
-                setError('')
-              }}
+      setUsername(e.target.value)
+      setError('')
+    }}
               className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-headline text-body-lg text-light-on-surface py-gutter-sm px-gutter-md"
             >
               ${USERS.map((u) => html`
@@ -75,9 +75,9 @@ function LoginScreen({ onLogin }) {
                 type=${showPass ? 'text' : 'password'}
                 value=${password}
                 onChange=${(e) => {
-                  setPassword(e.target.value)
-                  setError('')
-                }}
+      setPassword(e.target.value)
+      setError('')
+    }}
                 placeholder="Ingresa tu contraseña"
                 className="w-full bg-transparent border-0 p-0 py-gutter-xs font-mono text-body-lg text-light-on-surface focus:ring-0"
                 required
@@ -476,8 +476,8 @@ function ModifyUnitsView({ products, batches, onBack, onSaveUnits }) {
           `}
 
           ${productBatches.length === 0
-            ? html`<p className="font-body text-body-md text-light-error">Este producto no tiene lotes registrados. Usa "Recibir Mercancía" para agregar un lote.</p>`
-            : html`
+      ? html`<p className="font-body text-body-md text-light-error">Este producto no tiene lotes registrados. Usa "Recibir Mercancía" para agregar un lote.</p>`
+      : html`
                 <div className="flex flex-col gap-gutter-xs">
                   <label htmlFor="mod-batch" className="font-label text-label-sm text-light-on-surface-variant">Lote y ubicación</label>
                   <select
@@ -736,19 +736,28 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     if (!v) return
     v.muted = true
     v.playsInline = true
-    v.setAttribute('playsinline', '')
-    v.setAttribute('muted', '')
-    v.srcObject = stream
-    v.onloadedmetadata = () => {
-      v.play().catch(() => {})
+    v.setAttribute('playsinline', 'true')
+    v.setAttribute('webkit-playsinline', 'true')
+    v.setAttribute('muted', 'true')
+    if (v.srcObject !== stream) {
+      v.srcObject = stream
     }
-    v.play().catch(() => {})
+    const tryPlay = () => {
+      v.play().catch((err) => {
+        setCameraError(err?.message || 'Toca "Activar cámara" para iniciar video')
+      })
+    }
+    if (v.readyState >= 2) {
+      tryPlay()
+    } else {
+      v.onloadedmetadata = tryPlay
+    }
   }
 
   const startCamera = async (explicitDeviceId = null) => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraState('unavailable')
-      setCameraError('Tu navegador no soporta acceso a cámara en esta URL')
+      setCameraError('Abre este enlace en Safari o Chrome (no dentro de WhatsApp/Instagram)')
       return
     }
     setCameraState('initializing')
@@ -822,9 +831,9 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
                 setDetectedBanner(`Lectura: ${raw}`)
               }
             }
-          } catch {}
+          } catch { }
         }, 900)
-      } catch {}
+      } catch { }
     }
 
     return () => {
@@ -832,12 +841,6 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop())
     }
   }, [])
-
-  useEffect(() => {
-    if (cameraState === 'active' && streamRef.current) {
-      attachStream(streamRef.current)
-    }
-  }, [cameraState])
 
   const toggleTorch = async () => {
     const next = !torchOn
@@ -915,11 +918,10 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             type="button"
             onClick=${toggleTorch}
             aria-label="Activar linterna"
-            className=${`inline-flex items-center justify-center w-12 h-12 rounded-full border ${
-              torchOn
-                ? 'bg-amber-signal text-light-on-warning-container border-amber-signal'
-                : 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant'
-            }`}
+            className=${`inline-flex items-center justify-center w-12 h-12 rounded-full border ${torchOn
+      ? 'bg-amber-signal text-light-on-warning-container border-amber-signal'
+      : 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant'
+    }`}
           >
             <span className="material-symbols-outlined text-[22px]" aria-hidden="true">flashlight_on</span>
           </button>
@@ -959,13 +961,34 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           `}
 
           ${cameraState !== 'active' && html`
-            <button
-              type="button"
-              onClick=${() => startCamera()}
-              className="px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shadow"
-            >
-              ${cameraState === 'initializing' ? 'Iniciando cámara...' : `Activar cámara (${cameraError || 'toca aquí'})`}
-            </button>
+            <div className="flex flex-col items-center gap-gutter-xs">
+              <button
+                type="button"
+                onClick=${() => startCamera()}
+                className="px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shadow"
+              >
+                ${cameraState === 'initializing' ? 'Iniciando cámara...' : 'Reintentar cámara'}
+              </button>
+              ${cameraError && html`
+                <span className="px-gutter-sm py-0.5 rounded bg-light-inverse-surface/90 text-amber-signal font-label text-label-sm text-center max-w-[280px]">
+                  ${cameraError}
+                </span>
+              `}
+              <label className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-sm cursor-pointer shadow">
+                <span>Abrir cámara nativa</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange=${(e) => {
+                    if (e.target.files?.[0]) {
+                      setDetectedBanner('Foto capturada — verifica fecha OCR abajo')
+                    }
+                  }}
+                />
+              </label>
+            </div>
           `}
         </div>
       </section>
@@ -1014,11 +1037,11 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             id="scanner-product"
             value=${selectedProductId}
             onChange=${(e) => {
-              const id = e.target.value
-              setSelectedProductId(id)
-              const first = batches.filter((b) => b.productId === id && b.boxes > 0).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]
-              if (first && mode === 'salida') setOcrDateText(formatDateES(first.expiryDate))
-            }}
+      const id = e.target.value
+      setSelectedProductId(id)
+      const first = batches.filter((b) => b.productId === id && b.boxes > 0).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]
+      if (first && mode === 'salida') setOcrDateText(formatDateES(first.expiryDate))
+    }}
             className="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant font-headline text-title-lg text-light-on-surface py-gutter-sm px-gutter-md"
           >
             ${products.map((p) => html`
@@ -1028,10 +1051,10 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             `)}
           </select>
           ${productBatches[0]
-            ? html`<p className="font-body text-body-md text-light-on-surface-variant">
+      ? html`<p className="font-body text-body-md text-light-on-surface-variant">
                 Lote prioritario: ${formatDateES(productBatches[0].expiryDate)} • Estante ${productBatches[0].shelf} - Nivel ${productBatches[0].level}
               </p>`
-            : html`<p className="font-body text-body-md text-light-error">
+      : html`<p className="font-body text-body-md text-light-error">
                 Sin stock en bodega (${selectedProduct?.stockNote})
               </p>`}
         </div>
@@ -1216,27 +1239,26 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
         ${tab === 'dashboard' && html`
           <nav aria-label="Filtros por estado de semáforo" className="no-print flex items-center gap-gutter-xs overflow-x-auto pb-gutter-xs">
             ${[
-              { key: 'todos', label: 'Todos', dot: null },
-              { key: 'faltantes', label: 'Faltantes / Pedir', dot: 'bg-amber-signal' },
-              { key: 'critico', label: 'Crítico / Vencido', dot: 'bg-coral-signal' },
-              { key: 'proximo', label: 'Próximo', dot: 'bg-amber-signal' },
-              { key: 'optimo', label: 'Óptimo', dot: 'bg-emerald-signal' },
-            ].map((item) => {
-              const active = filter === item.key
-              return html`
+        { key: 'todos', label: 'Todos', dot: null },
+        { key: 'faltantes', label: 'Faltantes / Pedir', dot: 'bg-amber-signal' },
+        { key: 'critico', label: 'Crítico / Vencido', dot: 'bg-coral-signal' },
+        { key: 'proximo', label: 'Próximo', dot: 'bg-amber-signal' },
+        { key: 'optimo', label: 'Óptimo', dot: 'bg-emerald-signal' },
+      ].map((item) => {
+        const active = filter === item.key
+        return html`
                 <button
                   key=${item.key}
                   type="button"
                   onClick=${() => setFilter(item.key)}
-                  className=${`shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full font-label text-label-sm ${
-                    active ? 'bg-light-inverse-surface text-light-inverse-on-surface' : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface'
-                  }`}
+                  className=${`shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full font-label text-label-sm ${active ? 'bg-light-inverse-surface text-light-inverse-on-surface' : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface'
+          }`}
                 >
                   ${item.dot && html`<span className=${`w-2.5 h-2.5 rounded-full ${item.dot}`} aria-hidden="true" />`}
                   <span>${item.label}</span>
                 </button>
               `
-            })}
+      })}
           </nav>
 
           <section aria-label="Resumen rápido" className="grid grid-cols-3 gap-gutter-sm items-stretch">
@@ -1256,7 +1278,7 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
 
           <main className="flex flex-col gap-gutter-md">
             ${filter === 'faltantes'
-              ? shortageProducts.map((product) => html`
+        ? shortageProducts.map((product) => html`
                   <article key=${product.id} className="bg-light-surface-container-lowest border border-amber-signal rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
                     <div className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-sm text-light-primary">${product.supplier}</span>
@@ -1268,18 +1290,18 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                     </span>
                   </article>
                 `)
-              : products.map((product) => {
-                  const prodBatches = activeBatches
-                    .filter((b) => b.productId === product.id)
-                    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
-                    .filter((b) => filter === 'todos' || getBatchStatus(b.expiryDate) === filter)
+        : products.map((product) => {
+          const prodBatches = activeBatches
+            .filter((b) => b.productId === product.id)
+            .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+            .filter((b) => filter === 'todos' || getBatchStatus(b.expiryDate) === filter)
 
-                  if (prodBatches.length === 0) return null
+          if (prodBatches.length === 0) return null
 
-                  const totalProdBoxes = activeBatches.filter((b) => b.productId === product.id).reduce((s, b) => s + b.boxes, 0)
-                  const isLow = totalProdBoxes <= product.minStockBoxes
+          const totalProdBoxes = activeBatches.filter((b) => b.productId === product.id).reduce((s, b) => s + b.boxes, 0)
+          const isLow = totalProdBoxes <= product.minStockBoxes
 
-                  return html`
+          return html`
                     <section key=${product.id} className="flex flex-col gap-gutter-sm">
                       <div className="flex items-center justify-between gap-gutter-xs">
                         <div>
@@ -1299,8 +1321,8 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                       </div>
 
                       ${prodBatches.map((batch) => {
-                        const status = getBatchStatus(batch.expiryDate)
-                        return html`
+            const status = getBatchStatus(batch.expiryDate)
+            return html`
                           <article key=${batch.id} className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
                             <div className="flex flex-col gap-gutter-xs">
                               <div className="flex items-center gap-gutter-xs flex-wrap">
@@ -1316,10 +1338,10 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                             ${statusBadge(status)}
                           </article>
                         `
-                      })}
+          })}
                     </section>
                   `
-                })}
+        })}
           </main>
         `}
 
@@ -1334,24 +1356,24 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                   <h2 className="font-headline text-title-lg text-light-primary">Estante ${shelf}</h2>
                   <div className="flex flex-col gap-gutter-xs">
                     ${LEVELS.map((level) => {
-                      const cellBatches = activeBatches.filter((b) => b.shelf === shelf && b.level === level)
-                      return html`
+          const cellBatches = activeBatches.filter((b) => b.shelf === shelf && b.level === level)
+          return html`
                         <div key=${level} className="bg-light-surface-container-low rounded p-gutter-sm flex flex-col gap-gutter-xs">
                           <span className="font-label text-label-sm text-light-on-surface-variant">Nivel ${level}</span>
                           ${cellBatches.length === 0
-                            ? html`<span className="font-body text-body-md text-light-outline">Espacio libre</span>`
-                            : cellBatches.map((b) => {
-                                const p = products.find((pr) => pr.id === b.productId)
-                                return html`
+              ? html`<span className="font-body text-body-md text-light-outline">Espacio libre</span>`
+              : cellBatches.map((b) => {
+                const p = products.find((pr) => pr.id === b.productId)
+                return html`
                                   <div key=${b.id} className="flex items-center justify-between gap-gutter-xs text-body-md">
                                     <span className="font-medium text-light-on-surface">${p?.name} (${b.boxes})</span>
                                     <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">${formatDateES(b.expiryDate)}</span>
                                   </div>
                                 `
-                              })}
+              })}
                         </div>
                       `
-                    })}
+        })}
                   </div>
                 </div>
               `)}
@@ -1435,7 +1457,7 @@ function loadState() {
       const parsed = JSON.parse(raw)
       if (parsed.products?.length && parsed.batches) return parsed
     }
-  } catch {}
+  } catch { }
   return { products: INITIAL_PRODUCTS, batches: INITIAL_BATCHES, logs: INITIAL_LOGS }
 }
 
@@ -1473,7 +1495,7 @@ function App() {
     setScreen('home')
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(user))
-    } catch {}
+    } catch { }
   }
 
   const handleLogout = () => {
@@ -1481,13 +1503,13 @@ function App() {
     setScreen('home')
     try {
       sessionStorage.removeItem(SESSION_KEY)
-    } catch {}
+    } catch { }
   }
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
-    } catch {}
+    } catch { }
   }, [store])
 
   const showToast = (msg) => {
@@ -1674,9 +1696,9 @@ function App() {
           scannedExpiryISO=${validationContext.scannedExpiryISO}
           earliestBatch=${validationContext.earliestBatch}
           onSelectCorrectBatch=${(batch) => {
-            setValidationContext({ product: validationContext.product, batch, requestedBoxes: validationContext.requestedBoxes })
-            setScreen('fefo_authorized')
-          }}
+        setValidationContext({ product: validationContext.product, batch, requestedBoxes: validationContext.requestedBoxes })
+        setScreen('fefo_authorized')
+      }}
           onBackToScanner=${() => setScreen('scanner')}
         />
       `}
