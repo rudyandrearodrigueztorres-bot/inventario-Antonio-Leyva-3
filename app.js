@@ -159,6 +159,12 @@ function extractDateFromOCRText(text) {
     return `01/${my2[1]}/20${my2[2]}`
   }
 
+  // 7) DDMMYYYY compacto (ej. 15022027)
+  const compact8 = /\b(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(20\d{2})\b/.exec(clean)
+  if (compact8) {
+    return `${compact8[1]}/${compact8[2]}/${compact8[3]}`
+  }
+
   return null
 }
 
@@ -844,8 +850,18 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     ocrCanvas.width = targetW
     ocrCanvas.height = Math.round(targetW * ratio)
     const ctx = ocrCanvas.getContext('2d')
-    ctx.filter = 'grayscale(1) contrast(175%) brightness(108%)'
     ctx.drawImage(srcCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height)
+    try {
+      const imgData = ctx.getImageData(0, 0, ocrCanvas.width, ocrCanvas.height)
+      const d = imgData.data
+      const factor = 1.65
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+        const boosted = Math.max(0, Math.min(255, (gray - 128) * factor + 128))
+        d[i] = d[i + 1] = d[i + 2] = boosted
+      }
+      ctx.putImageData(imgData, 0, 0)
+    } catch {}
     return ocrCanvas
   }
 
@@ -862,7 +878,8 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
       thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height)
       setCapturedPhoto(thumbCanvas.toDataURL('image/jpeg', 0.72))
 
-      // 1) Intentar leer código de barras desde la imagen capturada
+      // 1) Intentar leer código de barras desde la imagen capturada (original o preprocesada)
+      const ocrCanvas = preprocessCanvasForOCR(canvas)
       let detectedBarcode = null
       if ('BarcodeDetector' in window) {
         try {
@@ -876,7 +893,13 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
           const reader = new window.ZXingBrowser.BrowserMultiFormatReader()
           const res = reader.decodeFromCanvas(canvas)
           if (res?.getText) detectedBarcode = res.getText()
-        } catch {}
+        } catch {
+          try {
+            const reader = new window.ZXingBrowser.BrowserMultiFormatReader()
+            const res = reader.decodeFromCanvas(ocrCanvas)
+            if (res?.getText) detectedBarcode = res.getText()
+          } catch {}
+        }
       }
 
       let matchedProduct = null
@@ -897,7 +920,6 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
       // 2) Ejecutar OCR con contraste mejorado para auto-rellenar fecha, producto y cantidad
       let snippet = ''
       if (window.Tesseract) {
-        const ocrCanvas = preprocessCanvasForOCR(canvas)
         const { data } = await window.Tesseract.recognize(ocrCanvas, 'eng', {
           logger: (m) => {
             if (m.status === 'recognizing text' && typeof m.progress === 'number') {
