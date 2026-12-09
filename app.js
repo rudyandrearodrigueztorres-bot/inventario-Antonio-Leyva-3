@@ -720,6 +720,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
   const [deviceIdx, setDeviceIdx] = useState(0)
   const [torchOn, setTorchOn] = useState(false)
   const [torchMode, setTorchMode] = useState('') // 'hardware' | 'screen' | ''
+  const [capturedPhoto, setCapturedPhoto] = useState(null)
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || '')
   const [ocrDateText, setOcrDateText] = useState('29/05/2026')
   const [boxes, setBoxes] = useState(1)
@@ -860,6 +861,21 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     setTorchMode(next ? 'screen' : '')
   }
 
+  const capturePhoto = () => {
+    const v = videoRef.current
+    if (!v || v.readyState < 2) return
+    const targetW = 360
+    const ratio = v.videoHeight ? v.videoHeight / v.videoWidth : 0.75
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = Math.round(targetW * ratio)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.72)
+    setCapturedPhoto(dataUrl)
+    setDetectedBanner('Foto capturada — elige fecha y guarda el lote')
+  }
+
   const applyPreset = (productId, dateES, label) => {
     setSelectedProductId(productId)
     setOcrDateText(dateES)
@@ -877,7 +893,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
     if (mode === 'salida') {
       onValidateExit(selectedProduct.id, iso, boxes)
     } else {
-      onRegisterEntry({ productId: selectedProduct.id, expiryDate: iso, boxes, shelf, level: Number(level), position })
+      onRegisterEntry({ productId: selectedProduct.id, expiryDate: iso, boxes, shelf, level: Number(level), position, photoDataUrl: capturedPhoto })
     }
   }
 
@@ -945,15 +961,35 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
             <span className="font-mono text-mono-md text-amber-signal tabular-nums">${ocrDateText || 'DD/MM/AAAA'}</span>
           </div>
 
-          ${cameraState === 'active' && videoDevices.length > 1 && html`
-            <button
-              type="button"
-              onClick=${switchCamera}
-              className="px-gutter-md py-gutter-xs rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface border border-light-outline-variant/50 font-label text-label-sm inline-flex items-center gap-gutter-xs"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cameraswitch</span>
-              <span>Cambiar cámara (${deviceIdx + 1}/${videoDevices.length})</span>
-            </button>
+          ${cameraState === 'active' && html`
+            <div className="flex items-center gap-gutter-sm flex-wrap justify-center">
+              <button
+                type="button"
+                onClick=${capturePhoto}
+                className="px-gutter-md py-gutter-xs rounded-full bg-emerald-signal text-light-on-optimal-container font-headline text-label-sm inline-flex items-center gap-gutter-xs shadow active:scale-[0.96]"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span>
+                <span>${capturedPhoto ? 'Tomar otra foto' : 'Tomar captura del lote'}</span>
+              </button>
+
+              ${videoDevices.length > 1 && html`
+                <button
+                  type="button"
+                  onClick=${switchCamera}
+                  className="px-gutter-md py-gutter-xs rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface border border-light-outline-variant/50 font-label text-label-sm inline-flex items-center gap-gutter-xs"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cameraswitch</span>
+                  <span>Cambiar (${deviceIdx + 1}/${videoDevices.length})</span>
+                </button>
+              `}
+            </div>
+          `}
+
+          ${capturedPhoto && html`
+            <div className="flex items-center gap-gutter-sm bg-light-inverse-surface/90 border border-emerald-signal rounded-md p-1.5">
+              <img src=${capturedPhoto} alt="Captura del lote" className="w-12 h-12 rounded object-cover" />
+              <span className="font-label text-label-sm text-emerald-signal pr-2">Captura guardada</span>
+            </div>
           `}
 
           ${torchOn && html`
@@ -984,10 +1020,10 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
                   capture="environment"
                   className="hidden"
                   onChange=${(e) => {
-                    if (e.target.files?.[0]) {
-                      setDetectedBanner('Foto capturada — verifica fecha OCR abajo')
-                    }
-                  }}
+        if (e.target.files?.[0]) {
+          setDetectedBanner('Foto capturada — verifica fecha OCR abajo')
+        }
+      }}
                 />
               </label>
             </div>
@@ -1062,7 +1098,7 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
         </div>
 
         <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="ocr-fecha" className="font-label text-label-sm text-light-on-surface-variant">Fecha de vencimiento (DD/MM/AAAA)</label>
+          <label htmlFor="ocr-fecha" className="font-label text-label-sm text-light-on-surface-variant">Fecha de vencimiento (elige o escribe DD/MM/AAAA)</label>
           <div className="flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-gutter-sm">
             <span className="material-symbols-outlined text-[22px] text-light-on-surface-variant" aria-hidden="true">calendar_today</span>
             <input
@@ -1073,7 +1109,21 @@ function DualScanner({ mode, products, batches, onBack, onValidateExit, onRegist
               placeholder="DD/MM/AAAA"
               className="w-full bg-transparent border-0 p-0 font-mono text-mono-lg text-light-on-surface tabular-nums focus:ring-0"
             />
-            <span className="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">edit</span>
+            <label className="relative inline-flex items-center justify-center px-gutter-sm py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm cursor-pointer shrink-0">
+              <span>Calendario</span>
+              <input
+                type="date"
+                aria-label="Elegir fecha de vencimiento en calendario"
+                value=${parseDateESToISO(ocrDateText) || ''}
+                onChange=${(e) => {
+        if (e.target.value) {
+          setOcrDateText(formatDateES(e.target.value))
+          setDateError('')
+        }
+      }}
+                className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+              />
+            </label>
           </div>
           ${dateError && html`<span className="font-label text-label-sm text-light-error">${dateError}</span>`}
         </div>
@@ -1326,7 +1376,11 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
             const status = getBatchStatus(batch.expiryDate)
             return html`
                           <article key=${batch.id} className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
-                            <div className="flex flex-col gap-gutter-xs">
+                            <div className="flex items-center gap-gutter-sm">
+                              ${batch.photoDataUrl && html`
+                                <img src=${batch.photoDataUrl} alt=${`Foto lote ${batch.id}`} className="w-12 h-12 rounded object-cover border border-light-outline-variant shrink-0" />
+                              `}
+                              <div className="flex flex-col gap-gutter-xs">
                               <div className="flex items-center gap-gutter-xs flex-wrap">
                                 <span className="px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low font-label text-label-sm text-light-on-surface">
                                   ${formatLocation(batch)}
@@ -1336,6 +1390,7 @@ function AdminDashboard({ products, batches, logs, activeUser, onSwitchToEmploye
                               <p className=${`font-mono text-mono-md tabular-nums ${status === 'critico' ? 'text-light-error' : status === 'proximo' ? 'text-light-warning' : 'text-light-on-surface-variant'}`}>
                                 Caduca: ${formatDateES(batch.expiryDate)} • ${batch.id}
                               </p>
+                            </div>
                             </div>
                             ${statusBadge(status)}
                           </article>
@@ -1588,7 +1643,7 @@ function App() {
     setScreen('home')
   }
 
-  const handleRegisterEntry = ({ productId, expiryDate, boxes, shelf, level, position }) => {
+  const handleRegisterEntry = ({ productId, expiryDate, boxes, shelf, level, position, photoDataUrl }) => {
     const product = store.products.find((p) => p.id === productId)
     if (!product) return
     const stamp = nowStamp()
@@ -1601,6 +1656,7 @@ function App() {
       shelf,
       level,
       position,
+      photoDataUrl: photoDataUrl || null,
     }
 
     setStore((prev) => ({
